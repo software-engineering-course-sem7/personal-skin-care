@@ -2,7 +2,7 @@ import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { API_BASE_URL } from './config'
 import { isMockAccessToken, isMockRefreshToken } from './constants'
 import { clearAuthTokens, getAccessToken, getRefreshToken, saveAuthTokens } from './authStorage'
-import type { AuthResponse } from './types'
+import type { AuthResponse, ErrorResponse } from './types'
 
 type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean }
 
@@ -20,7 +20,7 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 api.interceptors.response.use(
   (response) => response,
-  async (error: AxiosError) => {
+  async (error: AxiosError<ErrorResponse>) => {
     const originalRequest = error.config as RetryConfig | undefined
     if (
       !originalRequest ||
@@ -28,6 +28,14 @@ api.interceptors.response.use(
       originalRequest._retry ||
       isMockAccessToken(getAccessToken()) ||
       isMockRefreshToken(getRefreshToken())
+    ) {
+      return Promise.reject(error)
+    }
+
+    if (
+      originalRequest.method === 'patch' &&
+      originalRequest.url === '/users/me/password' &&
+      error.response.data?.code === 'INVALID_CREDENTIALS'
     ) {
       return Promise.reject(error)
     }

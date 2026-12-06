@@ -2,7 +2,7 @@
 
 ## CR-1. Завершение смены пароля в настройках
 
-Компоненты, задействованные в смене пароля ([разбор CR-1](02-validation.md#разбор-запроса-cr-1-завершение-смены-пароля-в-настройках)). Пунктирной рамкой выделены компоненты, требующие изменений. Подробности приведены в таблице под схемой.
+Компоненты, задействованные в смене пароля ([разбор CR-1](02-validation.md#разбор-запроса-cr-1-завершение-смены-пароля-в-настройках)). Пунктирной рамкой выделены компоненты, изменённые в рамках CR-1. Подробности приведены в таблице под схемой.
 
 ```mermaid
 flowchart TD
@@ -19,7 +19,7 @@ flowchart TD
 
 | Компонент на схеме | Файл, функция или данные | Изменения |
 | --- | --- | --- |
-| Frontend, форма настроек | `src/frontend/src/pages/SettingsPage.tsx`, `handleSave()` | Выделить смену пароля в отдельную форму с полем действующего пароля.<br/>При отправке формы вызывать `userApi.updatePassword()`.<br/>Показывать сообщение об успехе или ошибке; при неверном действующем пароле сохранять сессию и оставаться в настройках. |
-| Frontend, API-клиент | `src/frontend/src/shared/api/userApi.ts`, `updatePassword()`<br/>`src/frontend/src/shared/api/client.ts`, перехватчик ответа | Метод `updatePassword()` уже реализован.<br/>В перехватчике исключить обновление токенов, если запрос смены пароля завершился ошибкой `401 INVALID_CREDENTIALS`. |
+| Frontend, форма настроек | `src/frontend/src/pages/SettingsPage.tsx`, `handleChangePassword()` | Отдельная форма принимает действующий и новый пароли, проверяет повтор и вызывает `userApi.updatePassword()`. При неверном действующем пароле показывает ошибку и сохраняет сессию на странице настроек. |
+| Frontend, API-клиент | `src/frontend/src/shared/api/userApi.ts`, `updatePassword()`<br/>`src/frontend/src/shared/api/client.ts`, перехватчик ответа | Метод `updatePassword()` отправляет `PATCH /users/me/password`. Перехватчик передаёт `401 INVALID_CREDENTIALS` от этой операции форме без обновления токенов. |
 | Backend | `src/backend/internal/app/router.go`<br/>`src/backend/internal/handler/user.go`, `UpdateMyPassword()`<br/>`src/backend/internal/service/user.go`, `UpdatePassword()`<br/>`src/backend/internal/repository/postgres/user.go`, `UpdatePassword()` | Не требуются |
 | PostgreSQL | `users.password_hash` | Не требуются |
