@@ -14,7 +14,7 @@ git clone https://github.com/software-engineering-course-sem7/personal-skin-care
 cd personal-skin-care
 
 # Создайте файл конфигурации окружения
-cp src/.env.example src/.env
+cp .env.example .env
 ```
 
 Скачайте файл с весами модели (`efficientnet_merged.pth`) из [Google Drive](https://drive.google.com/uc?export=download&id=1GaBZKCR4TTZ-C4sq8WmrKzEsPSTDfhO0) и поместите его в папку `src/ml-service/models/`.
@@ -24,8 +24,7 @@ cp src/.env.example src/.env
 ### Запуск
 
 ```bash
-cd src
-docker compose up --build
+docker compose up --build app
 ```
 
 ### Проверка работоспособности
@@ -50,26 +49,28 @@ curl http://localhost:8080/health
 
 ## Автоматические проверки
 
-### Требования
+### Запуск через Docker Compose
 
-Для локального запуска тестов и проверки сборки backend необходим Go 1.25.0. Docker и внешние сервисы для этих тестов не требуются, поскольку зависимости PostgreSQL, MinIO и ML заменены заглушками.
+Необходим Docker с Compose и файл конфигурации окружения `.env`.
+Из корня репозитория:
 
-### Установка зависимостей
+```bash
+docker compose run --build --rm -T tests
+```
 
-Из корня репозитория перейдите в каталог backend и загрузите Go-зависимости:
+В выводе отображаются результаты тестов backend и frontend. Внешние сервисы и веса модели для тестов не нужны.
+
+### Запуск без Docker
+
+#### Backend
+
+Необходим Go 1.25.0.
+Для сборки и запуска тестов выполните из корня репозитория:
 
 ```bash
 cd src/backend
 go mod download
-```
-
-Зависимости определены в файлах `go.mod` и `go.sum`.
-
-### Запуск тестов
-
-Для запуска всех тестов backend из каталога `src/backend`:
-
-```bash
+go build ./...
 go test ./...
 ```
 
@@ -84,10 +85,15 @@ go test -v ./internal/handler -run 'TestCreateAnalysis(AcceptsJPG|RejectsTXT)$'
 - Успешная загрузка JPG: ответ `202 Accepted`, статус `processing`.
 - Отклонение TXT: ответ `400 Bad Request`, код `INVALID_FILE_TYPE`.
 
-Для запуска тестов frontend из каталога `src/frontend`:
+#### Frontend
+
+Необходим Node.js версии из `src/frontend/.nvmrc`.
+Для сборки и запуска тестов выполните из корня репозитория:
 
 ```bash
+cd src/frontend
 npm ci
+npm run build
 npm test
 ```
 
@@ -97,19 +103,9 @@ npm test
 - Неверный действующий пароль: сообщение об ошибке, запрос обновления токенов не отправляется, сессия сохраняется.
 - Некорректные данные формы: сообщение об ошибке, запрос смены пароля не отправляется.
 
-### Проверка сборки
-
-Из каталога `src/backend`:
-
-```bash
-go build ./...
-```
-
-При успешном выполнении команда завершается с кодом `0`.
-
 ### GitHub Actions
 
-При создании Pull Request в `main` GitHub Actions автоматически запускает тесты и проверку сборки backend и frontend.
+При создании Pull Request в `main` GitHub Actions запускает тесты командой `docker compose run --build --rm -T tests` и отдельно проверяет сборки backend и frontend.
 
 Результаты проверок доступны во вкладке **Checks** Pull Request. Для демонстрации CI в описании PR приводятся ссылки на неуспешный прогон с намеренно изменённым ожиданием теста и успешный прогон после исправления.
 
