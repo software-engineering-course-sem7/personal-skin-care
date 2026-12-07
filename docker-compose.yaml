@@ -1,31 +1,7 @@
 services:
-  backend:
+  app:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: skin-service-backend
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    env_file:
-      - .env
-    extra_hosts:
-      - "localhost:host-gateway"
-    networks:
-      - skin-service-network
-    depends_on:
-      postgres:
-        condition: service_healthy
-      seed:
-        condition: service_completed_successfully
-      minio:
-        condition: service_started
-      ml-service:
-        condition: service_started
-
-  frontend:
-    build:
-      context: ./frontend
+      context: ./src/frontend
       dockerfile: Dockerfile
     container_name: skin-service-frontend
     restart: unless-stopped
@@ -37,8 +13,35 @@ services:
       VITE_PROXY_TARGET: "http://backend:8080"
     depends_on:
       - backend
-    networks:
-      - skin-service-network
+
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.tests
+    profiles: ["test"]
+    network_mode: none
+
+  backend:
+    build:
+      context: ./src/backend
+      dockerfile: Dockerfile
+    container_name: skin-service-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    extra_hosts:
+      - "localhost:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+      minio:
+        condition: service_started
+      ml-service:
+        condition: service_started
 
   postgres:
     image: postgres:17.11-alpine3.23
@@ -58,12 +61,10 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-    networks:
-      - skin-service-network
 
   migrate:
     build:
-      context: ./backend
+      context: ./src/backend
       dockerfile: Dockerfile.migrate
     container_name: skin-service-migrate
     restart: "no"
@@ -72,12 +73,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    networks:
-      - skin-service-network
 
   seed:
     build:
-      context: ./backend
+      context: ./src/backend
       dockerfile: Dockerfile.seed
     container_name: skin-service-seed
     restart: "no"
@@ -86,8 +85,6 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    networks:
-      - skin-service-network
 
   minio:
     image: bitnamilegacy/minio:2025.7.23-debian-12-r5
@@ -101,12 +98,10 @@ services:
       - "9001:9001"
     volumes:
       - minio_data:/bitnami/minio/data
-    networks:
-      - skin-service-network
 
   ml-service:
     build:
-      context: ./ml-service
+      context: ./src/ml-service
       dockerfile: Dockerfile
     container_name: skin-service-ml
     restart: unless-stopped
@@ -116,13 +111,7 @@ services:
       MODEL_PATH: models/efficientnet_merged.pth
       MODEL_VERSION: 1.0.0
       API_KEY: ${ML_API_KEY}
-    networks:
-      - skin-service-network
 
 volumes:
   postgres_data:
   minio_data:
-
-networks:
-  skin-service-network:
-    driver: bridge
