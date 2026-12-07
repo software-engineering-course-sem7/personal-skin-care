@@ -8,6 +8,8 @@ import type {
   User,
 } from './types'
 
+const FAILED_ANALYSIS_MESSAGE = 'Не удалось обработать изображение. Проверьте качество фото и попробуйте снова.'
+
 const SKIN_TYPE_LABELS: Record<string, string> = {
   oily: 'Жирная кожа',
   dry: 'Сухая кожа',
@@ -31,7 +33,7 @@ function extractDescription(
     return 'Анализ выполняется. Результаты появятся после завершения обработки изображения.'
   }
   if (status === 'failed') {
-    return 'Не удалось обработать изображение. Проверьте качество фото и попробуйте снова.'
+    return FAILED_ANALYSIS_MESSAGE
   }
   if (!data) {
     return 'Описание анализа недоступно.'
@@ -72,12 +74,12 @@ export function analysisDetailToView(detail: AnalysisDetail): AnalysisView {
 }
 
 export function analysisListItemToView(item: AnalysisListItem): AnalysisView {
-  const skinType = skinTypeLabel(item.skin_type)
+  const skinType = item.status === 'completed' ? skinTypeLabel(item.skin_type) : ''
   const shortDescription =
     item.status === 'processing'
       ? 'Анализ в процессе обработки изображения.'
       : item.status === 'failed'
-        ? 'Ошибка обработки изображения.'
+        ? FAILED_ANALYSIS_MESSAGE
         : `Тип кожи: ${skinType}`
 
   return {

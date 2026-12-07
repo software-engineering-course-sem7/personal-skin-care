@@ -176,13 +176,11 @@ export default function SettingsPage() {
     }
   }
 
-  const handleLogout = async () => {
-    try {
-      await authApi.logout()
-    } catch {
-      // logout локально даже при ошибке API
-    }
-    navigate('/login')
+  const handleLogout = () => {
+    void authApi.logout().catch(() => {
+      // Локальная сессия уже завершена.
+    })
+    navigate('/login', { replace: true })
   }
 
   if (isFetching) {

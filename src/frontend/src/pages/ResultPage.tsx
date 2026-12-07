@@ -16,30 +16,67 @@ import Spinner from '@/shared/ui/Spinner'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
+const POLL_INTERVAL_MS = 2500
+const RESULT_WAIT_LIMIT_MS = 120_000
+
 function ResultPageContent({ analysisId }: { analysisId: string }) {
   const navigate = useNavigate()
   const [result, setResult] = useState<AnalysisView | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const [timedOut, setTimedOut] = useState(false)
+
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
+    const deadline = Date.now() + RESULT_WAIT_LIMIT_MS
+    let pollTimer: ReturnType<typeof setTimeout>
 
-    void analysisApi
-      .getDetailView(analysisId, { poll: true })
-      .then((data) => {
-        if (!cancelled) setResult(data)
-      })
-      .catch((err) => {
-        if (!cancelled) setError(getApiError(err).message)
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
-      })
-
-    return () => {
-      cancelled = true
+    const stopWaiting = () => {
+      controller.abort()
+      clearTimeout(pollTimer)
+      clearTimeout(deadlineTimer)
     }
+
+    const timeOut = () => {
+      stopWaiting()
+      setTimedOut(true)
+      setIsLoading(false)
+    }
+    const deadlineTimer = setTimeout(timeOut, RESULT_WAIT_LIMIT_MS)
+
+    const poll = async () => {
+      if (Date.now() >= deadline) {
+        timeOut()
+        return
+      }
+      try {
+        const data = await analysisApi.getDetailView(analysisId, signal)
+        if (signal.aborted) return
+        if (Date.now() >= deadline) {
+          timeOut()
+        } else if (data.status === 'processing') {
+          pollTimer = setTimeout(() => void poll(), POLL_INTERVAL_MS)
+        } else {
+          stopWaiting()
+          setResult(data)
+          setIsLoading(false)
+        }
+      } catch (err) {
+        if (signal.aborted) return
+        stopWaiting()
+        setError(getApiError(err).message)
+        setIsLoading(false)
+      }
+    }
+
+    // При проверочном цикле StrictMode эффект очищается до первого запроса.
+    queueMicrotask(() => {
+      if (!signal.aborted) void poll()
+    })
+
+    return stopWaiting
   }, [analysisId])
 
   if (isLoading) {
@@ -53,14 +90,16 @@ function ResultPageContent({ analysisId }: { analysisId: string }) {
     )
   }
 
-  if (error) {
+  if (error || timedOut) {
     return (
       <AppPageShell showProfile>
         <PageCenter className="min-h-[50vh] justify-center">
           <EmptyState
             className="max-w-lg border-0 bg-transparent"
-            title="Не удалось загрузить результат"
-            description={error}
+            title={timedOut
+              ? 'Анализ занимает больше времени, чем обычно. Проверьте результат позже в истории'
+              : 'Не удалось загрузить результат'}
+            description={error ?? undefined}
             actionLabel="К истории"
             onAction={() => navigate('/history')}
           />
@@ -82,13 +121,6 @@ function ResultPageContent({ analysisId }: { analysisId: string }) {
             {statusLabel(result.status)}
           </Badge>
         </PageSection>
-
-        {result.status === 'processing' ? (
-          <PageSection className="flex flex-col items-center gap-3 py-8">
-            <Spinner size="lg" />
-            <p className="text-center text-text-secondary">{result.description}</p>
-          </PageSection>
-        ) : null}
 
         {result.status === 'failed' ? (
           <PageSection>

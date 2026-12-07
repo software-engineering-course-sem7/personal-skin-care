@@ -12,6 +12,11 @@ const LEGACY_USER_KEY = 'user'
 const LEGACY_AUTH_KEY = 'auth'
 
 const APP_API_MODE_KEY = 'app_api_mode'
+let sessionGeneration = 0
+
+export function getSessionGeneration(): number {
+  return sessionGeneration
+}
 
 const STALE_AUTH_KEYS = [
   ACCESS_TOKEN_KEY,
@@ -36,16 +41,20 @@ export function saveAuthTokens(tokens: AuthResponse): void {
   localStorage.removeItem(LEGACY_USER_KEY)
 }
 
+export function startAuthSession(tokens: AuthResponse): void {
+  sessionGeneration += 1
+  saveAuthTokens(tokens)
+}
+
 export function clearAuthTokens(): void {
+  sessionGeneration += 1
   for (const key of STALE_AUTH_KEYS) {
     localStorage.removeItem(key)
   }
 }
 
 function clearStaleAuthStorage(): void {
-  for (const key of STALE_AUTH_KEYS) {
-    localStorage.removeItem(key)
-  }
+  clearAuthTokens()
   clearLastAnalysisId()
 }
 
