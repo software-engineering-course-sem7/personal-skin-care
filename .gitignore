@@ -67,3 +67,4 @@ build/
 *.onnx
 *.h5
 *.pkl
+.check-results/
