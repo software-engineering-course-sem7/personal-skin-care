@@ -36,7 +36,9 @@ func (s *UserService) Update(
 	email *string,
 	name *string,
 	birthDate *time.Time,
+	birthDatePresent bool,
 	gender *domain.Gender,
+	genderPresent bool,
 ) (*domain.User, error) {
 	user, err := s.repo.GetByID(ctx, userID)
 	if err != nil {
@@ -51,11 +53,11 @@ func (s *UserService) Update(
 		user.Name = *name
 	}
 
-	if birthDate != nil {
+	if birthDatePresent {
 		user.BirthDate = birthDate
 	}
 
-	if gender != nil {
+	if genderPresent {
 		user.Gender = gender
 	}
 

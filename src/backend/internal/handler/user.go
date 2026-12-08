@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/pp-sem6-team/backend/internal/domain"
 	"github.com/pp-sem6-team/backend/internal/dto"
 	"github.com/pp-sem6-team/backend/internal/middleware"
 	"github.com/pp-sem6-team/backend/internal/service"
@@ -78,6 +79,10 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 		})
 		return
 	}
+	if req.Gender.Value != nil && *req.Gender.Value != domain.GenderMale && *req.Gender.Value != domain.GenderFemale {
+		c.JSON(http.StatusBadRequest, dto.ErrorResponse{Message: "invalid request body", Code: "INVALID_REQUEST"})
+		return
+	}
 
 	userIDRaw, exists := c.Get(string(middleware.UserIDKey))
 	if !exists {
@@ -90,7 +95,7 @@ func (h *UserHandler) UpdateMe(c *gin.Context) {
 
 	userID := userIDRaw.(uuid.UUID)
 
-	user, err := h.userService.Update(c.Request.Context(), userID, req.Email, req.Name, req.BirthDate, req.Gender)
+	user, err := h.userService.Update(c.Request.Context(), userID, req.Email, req.Name, req.BirthDate.Value, req.BirthDate.Present, req.Gender.Value, req.Gender.Present)
 	if err != nil {
 		HandleError(c, err)
 		return
