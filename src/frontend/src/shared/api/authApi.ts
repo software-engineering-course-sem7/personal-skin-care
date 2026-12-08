@@ -8,8 +8,9 @@ import {
 } from './constants'
 import {
   clearAuthTokens,
+  getAccessToken,
   getRefreshToken,
-  saveAuthTokens,
+  startAuthSession,
   syncApiModeSession,
 } from './authStorage'
 import { clearLastAnalysisId } from './analysisApi'
@@ -34,47 +35,42 @@ function assertLiveAuthResponse(data: AuthResponse): AuthResponse {
 export const authApi = {
   async login(data: LoginRequest): Promise<AuthResponse> {
     if (!IS_LIVE_MODE) {
-      saveAuthTokens(MOCK_AUTH)
+      startAuthSession(MOCK_AUTH)
       return MOCK_AUTH
     }
 
     syncApiModeSession()
     const response = await api.post<AuthResponse>('/auth/login', data)
     const tokens = assertLiveAuthResponse(response.data)
-    saveAuthTokens(tokens)
+    startAuthSession(tokens)
     clearLastAnalysisId()
     return tokens
   },
 
   async register(data: RegisterRequest): Promise<AuthResponse> {
     if (!IS_LIVE_MODE) {
-      saveAuthTokens(MOCK_AUTH)
+      startAuthSession(MOCK_AUTH)
       return MOCK_AUTH
     }
 
     syncApiModeSession()
     const response = await api.post<AuthResponse>('/auth/register', data)
     const tokens = assertLiveAuthResponse(response.data)
-    saveAuthTokens(tokens)
+    startAuthSession(tokens)
     clearLastAnalysisId()
     return tokens
   },
 
   async logout(): Promise<void> {
+    const accessToken = getAccessToken()
     const refreshToken = getRefreshToken()
-    if (!USE_MOCK_ANALYSIS && refreshToken && refreshToken !== MOCK_REFRESH_TOKEN) {
-      const payload: LogoutRequest = { refresh_token: refreshToken }
-      await api.post('/auth/logout', payload)
-    }
     clearAuthTokens()
     clearLastAnalysisId()
-  },
-
-  async refresh(refreshToken: string): Promise<AuthResponse> {
-    const response = await api.post<AuthResponse>('/auth/refresh', {
-      refresh_token: refreshToken,
-    })
-    saveAuthTokens(response.data)
-    return response.data
+    if (!USE_MOCK_ANALYSIS && refreshToken && refreshToken !== MOCK_REFRESH_TOKEN) {
+      const payload: LogoutRequest = { refresh_token: refreshToken }
+      await api.post('/auth/logout', payload, {
+        headers: { Authorization: accessToken ? `Bearer ${accessToken}` : false },
+      })
+    }
   },
 }

@@ -50,6 +50,7 @@ func (m *Manager) GenerateRefreshToken(userID uuid.UUID) (string, time.Time, err
 		UserID: userID.String(),
 		Type:   TokenTypeRefresh,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        uuid.NewString(),
 			ExpiresAt: jwt.NewNumericDate(expiresAt),
 			IssuedAt:  jwt.NewNumericDate(now),
 		},

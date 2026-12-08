@@ -12,8 +12,7 @@ import {
 import type { AnalysisDetail, AnalysisListItem, CreateAnalysisResponse } from './types'
 
 const LAST_ANALYSIS_ID_KEY = 'last_analysis_id'
-const POLL_INTERVAL_MS = 2500
-const MAX_POLL_ATTEMPTS = 48
+const HISTORY_PAGE_SIZE = 100
 
 export function setLastAnalysisId(id: string): void {
   sessionStorage.setItem(LAST_ANALYSIS_ID_KEY, id)
@@ -25,26 +24,6 @@ export function getLastAnalysisId(): string | null {
 
 export function clearLastAnalysisId(): void {
   sessionStorage.removeItem(LAST_ANALYSIS_ID_KEY)
-}
-
-async function pollAnalysisDetail(id: string): Promise<AnalysisView> {
-  for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt += 1) {
-    const detail = await fetchAnalysisDetail(id)
-    if (detail.status !== 'processing') {
-      return analysisDetailToView(detail)
-    }
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
-  }
-
-  const detail = await fetchAnalysisDetail(id)
-  return analysisDetailToView(detail)
-}
-
-async function fetchAnalysisDetail(id: string): Promise<AnalysisDetail> {
-  const response = await api.get<AnalysisDetail>(`/analyses/${id}`, {
-    params: { recs_limit: 10, ings_limit: 10 },
-  })
-  return response.data
 }
 
 export const analysisApi = {
@@ -71,17 +50,19 @@ export const analysisApi = {
   },
 
   /** GET /analyses — список анализов. */
-  async getHistory(offset = 0, limit = 10): Promise<AnalysisListItem[]> {
+  async getHistory(offset = 0, limit = 10, signal?: AbortSignal): Promise<AnalysisListItem[]> {
     const response = await api.get<AnalysisListItem[]>('/analyses', {
       params: { offset, limit },
+      signal,
     })
     return response.data
   },
 
   /** GET /analyses/:id — детальный результат. */
-  async getDetail(id: string, recsLimit = 10, ingsLimit = 10): Promise<AnalysisDetail> {
+  async getDetail(id: string, recsLimit = 10, ingsLimit = 10, signal?: AbortSignal): Promise<AnalysisDetail> {
     const response = await api.get<AnalysisDetail>(`/analyses/${id}`, {
       params: { recs_limit: recsLimit, ings_limit: ingsLimit },
+      signal,
     })
     return response.data
   },
@@ -92,20 +73,27 @@ export const analysisApi = {
   },
 
   /** UI-view истории. Mock или GET /analyses + mapper. */
-  async getHistoryView(): Promise<AnalysisView[]> {
+  async getHistoryView(signal?: AbortSignal): Promise<AnalysisView[]> {
     if (USE_MOCK_ANALYSIS) {
       return mockHistoryAnalyses
     }
 
-    const items = await this.getHistory(0, 100)
-    return items.map(analysisListItemToView)
+    const history = new Map<string, AnalysisView>()
+    for (let offset = 0; ; offset += HISTORY_PAGE_SIZE) {
+      const items = await this.getHistory(offset, HISTORY_PAGE_SIZE, signal)
+      const previousSize = history.size
+      for (const item of items) {
+        if (!history.has(item.id)) history.set(item.id, analysisListItemToView(item))
+      }
+      if (items.length < HISTORY_PAGE_SIZE) return [...history.values()]
+      if (history.size === previousSize) {
+        throw new Error('Сервер повторно вернул уже загруженные анализы')
+      }
+    }
   },
 
-  /**
-   * UI-view результата. Mock или GET /analyses/:id + mapper.
-   * poll: true — опрос статуса processing каждые ~2.5 с.
-   */
-  async getDetailView(id?: string, options?: { poll?: boolean }): Promise<AnalysisView> {
+  /** UI-view результата. Mock или GET /analyses/:id + mapper. */
+  async getDetailView(id?: string, signal?: AbortSignal): Promise<AnalysisView> {
     if (USE_MOCK_ANALYSIS) {
       const resolvedId = id ?? getLastAnalysisId()
       if (resolvedId) {
@@ -120,11 +108,7 @@ export const analysisApi = {
       throw new Error('NO_ANALYSIS_ID')
     }
 
-    if (options?.poll) {
-      return pollAnalysisDetail(resolvedId)
-    }
-
-    const detail = await this.getDetail(resolvedId)
+    const detail = await this.getDetail(resolvedId, 10, 10, signal)
     return analysisDetailToView(detail)
   },
 

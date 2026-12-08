@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AppPageShell } from '@/shared/layout/AppPageShell'
 import { PageCenter, PageSection } from '@/shared/layout/PageContent'
@@ -34,22 +34,32 @@ export default function HistoryPage() {
   const [error, setError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  const loadHistory = useCallback(async () => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      const items = await analysisApi.getHistoryView()
-      setAnalyses(items)
-    } catch (err) {
-      setError(getApiError(err).message)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
-    void loadHistory()
-  }, [loadHistory])
+    const controller = new AbortController()
+    const { signal } = controller
+    queueMicrotask(() => {
+      if (signal.aborted) return
+      void analysisApi.getHistoryView(signal)
+        .then((items) => {
+          if (!signal.aborted) setAnalyses(items)
+        })
+        .catch((err) => {
+          if (!signal.aborted) setError(getApiError(err).message)
+        })
+        .finally(() => {
+          if (!signal.aborted) setIsLoading(false)
+        })
+    })
+    return () => controller.abort()
+  }, [loadAttempt])
+
+  const retryHistory = () => {
+    setIsLoading(true)
+    setError(null)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
 
   const filteredAnalyses = useMemo(
     () =>
@@ -109,7 +119,7 @@ export default function HistoryPage() {
               title="Не удалось загрузить историю"
               description={error}
               actionLabel="Повторить"
-              onAction={() => void loadHistory()}
+              onAction={retryHistory}
             />
           </PageSection>
         ) : null}
@@ -134,7 +144,7 @@ export default function HistoryPage() {
                   className="border-0 bg-transparent"
                   title={
                     <span className="text-base font-semibold">
-                      {item.date} · {item.skinType}
+                      {item.date}{item.skinType && ` · ${item.skinType}`}
                     </span>
                   }
                   secondary={item.shortDescription}
